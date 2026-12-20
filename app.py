@@ -196,6 +196,7 @@ with col1:
       " Track</div><b>Music Deck</b></div>",
       unsafe_allow_html=True,
   )
-  bg_file = st.file_uploader(
-      f"Karaoke / piano / beat (Max {MAX_FILE_MB}MB)",
-      type=["wav", "mp3", "m4a", "ogg"],
+ bg_file = st.file_uploader(
+    f"Karaoke / piano / beat (Max {MAX_FILE_MB}MB)",
+    type=["wav", "mp3", "m4a", "ogg"],
+    )
