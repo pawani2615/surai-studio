@@ -199,4 +199,4 @@ with col1:
  bg_file = st.file_uploader(
     f"Karaoke / piano / beat (Max {MAX_FILE_MB}MB)",
     type=["wav", "mp3", "m4a", "ogg"],
-    )
+ )
