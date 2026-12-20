@@ -353,17 +353,16 @@ if page == "Studio":
                     vocal_seg = load_audio_segment(vocal_bytes, v_ext, gain_db=vocal_gain_db)
 
                     bg_seg = None
-                    out_name = "surai_vocal_only.mp3"
+        out_name = "surai_vocal_only.mp3"
 
-                    if bg_bytes is not None:
-                       bg_ext = get_ext(getattr(bg_file, "name", None), "mp3")
-                       bg_seg = load_audio_segment(bg_bytes, bg_ext, gain_db=bg_gain_db)
-                       out_name = "surai_studio_mix.mp3"
-                  elif bg_source == "Bollywood / Riyaz Guidance Preset" and preset_choice:
-                       duration_sec = max(len(vocal_seg) / 1000.0, 15.0)
-                       bg_seg = generate_zero_copyright_track(preset_choice, duration_sec=duration_sec) + bg_gain_db
-                       out_name = "surai_guidance_mix.mp3"
-
+        if bg_bytes is not None:
+            bg_ext = get_ext(getattr(bg_file, "name", None), "mp3")
+            bg_seg = load_audio_segment(bg_bytes, bg_ext, gain_db=bg_gain_db)
+            out_name = "surai_studio_mix.mp3"
+        elif bg_source == "Bollywood / Riyaz Guidance Preset" and preset_choice:
+            duration_sec = max(len(vocal_seg) / 1000.0, 15.0)
+            bg_seg = generate_zero_copyright_track(preset_choice, duration_sec=duration_sec) + bg_gain_db
+            out_name = "surai_guidance_mix.mp3"
 if bg_seg is not None:
     target_len = min(len(bg_seg), max(len(vocal_seg), 1000))
     final_audio = bg_seg[:target_len].overlay(vocal_seg[:target_len])
