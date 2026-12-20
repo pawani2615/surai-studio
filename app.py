@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import streamlit as st
 from pydub import AudioSegment
-
+from synth_tracks import generate_zero_copyright_track
 # ---------------------------------------------------------------------------
 # Config & Constants
 # ---------------------------------------------------------------------------
@@ -352,22 +352,30 @@ if page == "Studio":
                     score, heatmap_bytes, _, _ = compute_sur_taal_analysis(vocal_bytes, ext=v_ext)
                     vocal_seg = load_audio_segment(vocal_bytes, v_ext, gain_db=vocal_gain_db)
 
+                    bg_seg = None
+                    out_name = "surai_vocal_only.mp3"
+
                     if bg_bytes is not None:
-                        bg_ext = get_ext(getattr(bg_file, "name", None), "mp3")
-                        bg_seg = load_audio_segment(bg_bytes, bg_ext, gain_db=bg_gain_db)
-                        target_len = min(len(bg_seg), max(len(vocal_seg), 1000))
-                        final_audio = bg_seg[:target_len].overlay(vocal_seg[:target_len])
-                        out_name = "surai_studio_mix.mp3"
-                        del bg_seg
-                    else:
-                        final_audio = vocal_seg
-                        out_name = "surai_vocal_only.mp3"
+    bg_ext = get_ext(getattr(bg_file, "name", None), "mp3")
+    bg_seg = load_audio_segment(bg_bytes, bg_ext, gain_db=bg_gain_db)
+    out_name = "surai_studio_mix.mp3"
+elif bg_source == "Bollywood / Riyaz Guidance Preset" and preset_choice:
+    duration_sec = max(len(vocal_seg) / 1000.0, 15.0)
+    bg_seg = generate_zero_copyright_track(preset_choice, duration_sec=duration_sec) + bg_gain_db
+    out_name = "surai_guidance_mix.mp3"
 
-                    mp3_buf = io.BytesIO()
-                    final_audio.export(mp3_buf, format="mp3", bitrate="128k")
-                    mp3_bytes = mp3_buf.getvalue()
+if bg_seg is not None:
+    target_len = min(len(bg_seg), max(len(vocal_seg), 1000))
+    final_audio = bg_seg[:target_len].overlay(vocal_seg[:target_len])
+    del bg_seg
+else:
+        final_audio = vocal_seg
+        out_name = "surai_vocal_only.mp3"
+mp3_buf = io.BytesIO()
+final_audio.export(mp3_buf, format="mp3", bitrate="192k")
+mp3_bytes = mp3_buf.getvalue()
 
-                    st.session_state["surai_result"] = {
+st.session_state["surai_result"] = {
                         "score": score,
                         "heatmap": heatmap_bytes,
                         "mp3_bytes": mp3_bytes,
