@@ -189,14 +189,13 @@ with top_right:
     st.rerun()
 
 col1, col2 = st.columns([1.05, 1.15], gap="large")
-
 with col1:
-  st.markdown(
-      '<div class="studio-card"><div class="card-tag">Step 01 • Backing'
-      " Track</div><b>Music Deck</b></div>",
-      unsafe_allow_html=True,
-  )
- bg_file = st.file_uploader(
-    f"Karaoke / piano / beat (Max {MAX_FILE_MB}MB)",
-    type=["wav", "mp3", "m4a", "ogg"],
- )
+    st.markdown(
+        '<div class="studio-card"><div class="card-tag">Step 01 • Backing'
+        ' Track</div><b>Music Deck</b></div>',
+        unsafe_allow_html=True,
+    )
+    bg_file = st.file_uploader(
+        f"Karaoke / piano / beat (Max {MAX_FILE_MB}MB)",
+        type=["wav", "mp3", "m4a", "ogg"],
+    )
