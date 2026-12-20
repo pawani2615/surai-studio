@@ -381,8 +381,7 @@ st.session_state["surai_result"] = {
                         "file_name": out_name,
                         "preset": preset_choice if bg_source == "Bollywood / Riyaz Guidance Preset" else None,
                     }
-
-                    del vocal_bytes, vocal_seg, final_audio, mp3_buf
+del vocal_bytes, vocal_seg, final_audio, mp3_buf
                     if bg_bytes is not None:
                         del bg_bytes
                     gc.collect()
