@@ -3,19 +3,20 @@ from pydub import AudioSegment
 
 
 def _tone(freq: float, duration_sec: float, sr: int = 22050, amp: float = 0.25) -> np.ndarray:
-    t = np.linspace(0, duration_sec, int(sr * duration_sec), endpoint=False)
+    n_samples = max(int(sr * duration_sec), 1)
+    t = np.linspace(0.0, duration_sec, n_samples, endpoint=False)
     wave = (
-        0.70 * np.sin(2 * np.pi * freq * t)
-        + 0.20 * np.sin(2 * np.pi * (2 * freq) * t)
-        + 0.10 * np.sin(2 * np.pi * (3 * freq) * t)
+        0.70 * np.sin(2.0 * np.pi * freq * t)
+        + 0.20 * np.sin(2.0 * np.pi * (2.0 * freq) * t)
+        + 0.10 * np.sin(2.0 * np.pi * (3.0 * freq) * t)
     )
     fade = min(int(0.05 * sr), len(wave) // 4)
     if fade > 0:
         env = np.ones_like(wave)
-        env[:fade] = np.linspace(0, 1, fade)
-        env[-fade:] = np.linspace(1, 0, fade)
-        wave *= env
-    return wave * amp
+        env[:fade] = np.linspace(0.0, 1.0, fade)
+        env[-fade:] = np.linspace(1.0, 0.0, fade)
+        wave = wave * env
+    return (wave * amp).astype(np.float32)
 
 
 def generate_zero_copyright_track(preset: str, duration_sec: float = 30.0) -> AudioSegment:
@@ -37,20 +38,20 @@ def generate_zero_copyright_track(preset: str, duration_sec: float = 30.0) -> Au
     freqs = presets.get(preset, [277.18, 415.30])
 
     for f in freqs:
-        tone = _tone(f, duration_sec, sr=sr, amp=0.22 / len(freqs))
-        mix += tone.astype(np.float32)
+        tone = _tone(f, duration_sec, sr=sr, amp=0.22 / max(len(freqs), 1))
+        mix += tone[:n_samples]
 
     beat_len = sr
     click = _tone(110.0, 0.08, sr=sr, amp=0.14)
     for start in range(0, n_samples, beat_len):
         end = min(start + len(click), n_samples)
-        mix[start:end] += click[: end - start].astype(np.float32)
+        mix[start:end] += click[: end - start]
 
-    peak = np.max(np.abs(mix))
-    if peak > 0:
+    peak = float(np.max(np.abs(mix))) if mix.size else 0.0
+    if peak > 0.0:
         mix = np.clip(mix / max(peak, 1.0) * 0.85, -1.0, 1.0)
 
-    pcm16 = (mix * 32767).astype(np.int16)
+    pcm16 = (mix * 32767.0).astype(np.int16)
     return AudioSegment(
         data=pcm16.tobytes(),
         sample_width=2,
