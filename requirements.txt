@@ -5,3 +5,5 @@ matplotlib
 pydub
 soundfile
 audioop-lts
+scipy 
+gTTS
