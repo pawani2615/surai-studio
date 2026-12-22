@@ -1,4 +1,4 @@
-# === SURAI STUDIO v2.0 - MODERN TOP NAV & ENHANCED SUITE ===
+# === SURAI STUDIO v3.0 - ZERO-ERROR MASTER BUILD ===
 import gc
 import hashlib
 import io
@@ -14,7 +14,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import streamlit as st
 from pydub import AudioSegment
-from synth_tracks import generate_zero_copyright_track
+
+try:
+    from synth_tracks import generate_zero_copyright_track
+    HAS_SYNTH_MODULE = True
+except Exception:
+    HAS_SYNTH_MODULE = False
 
 try:
     from scipy.signal import butter, sosfiltfilt
@@ -239,7 +244,7 @@ st.markdown(
 
 
 # ---------------------------------------------------------------------------
-# Storage Helpers (Users, Public Posts & Likes/Comments)
+# Storage Helpers
 # ---------------------------------------------------------------------------
 def _load_json(path: str, default):
     if not os.path.exists(path):
@@ -298,10 +303,68 @@ def login_user(username: str, password: str) -> tuple[bool, str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Audio DSP, Studio FX & Sargam Detection Helpers
+# Audio Helpers (Safe Bytes Conversion + DSP + Sargam Detection)
 # ---------------------------------------------------------------------------
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 SARGAM_MAP = ["Sa", "re", "Re", "ga", "Ga", "Ma", "Ma'", "Pa", "dha", "Dha", "ni", "Ni"]
+
+
+def ensure_audio_bytes(data) -> bytes | None:
+    """Safely converts bytes, bytearray, BytesIO, or UploadedFile into raw bytes."""
+    if data is None:
+        return None
+    if isinstance(data, bytes):
+        return data if len(data) > 0 else None
+    if isinstance(data, bytearray):
+        return bytes(data) if len(data) > 0 else None
+    if isinstance(data, io.BytesIO):
+        val = data.getvalue()
+        return val if len(val) > 0 else None
+    if hasattr(data, "getvalue"):
+        val = data.getvalue()
+        return val if len(val) > 0 else None
+    if hasattr(data, "read"):
+        val = data.read()
+        return val if len(val) > 0 else None
+    return None
+
+
+def synthesize_tanpura_drone(root_note: str, duration_sec: int = 12) -> bytes:
+    sr = 22050
+    t = np.linspace(0, duration_sec, sr * duration_sec, endpoint=False)
+    sa_hz = librosa.note_to_hz(f"{root_note}3")
+    pa_hz = sa_hz * 1.498
+    sa_high_hz = sa_hz * 2.0
+
+    cycle = (t % 2.0) / 2.0
+    env = np.exp(-2.2 * cycle) * 0.7 + 0.3
+
+    wave = (
+        0.42 * np.sin(2 * np.pi * sa_hz * t)
+        + 0.22 * np.sin(2 * np.pi * (sa_hz * 2) * t)
+        + 0.30 * np.sin(2 * np.pi * pa_hz * t) * env
+        + 0.18 * np.sin(2 * np.pi * sa_high_hz * t)
+    )
+    wave = wave / (np.max(np.abs(wave)) + 1e-6) * 0.65
+    pcm = (wave * 32767.0).astype(np.int16)
+    seg = AudioSegment(pcm.tobytes(), frame_rate=sr, sample_width=2, channels=1)
+    buf = io.BytesIO()
+    seg.export(buf, format="mp3", bitrate="160k")
+    return buf.getvalue()
+
+
+def get_safe_preset_track(preset_name: str) -> bytes:
+    """Gets preset track from synth_tracks if available, always returning valid bytes."""
+    if HAS_SYNTH_MODULE:
+        try:
+            res = generate_zero_copyright_track(preset_name)
+            raw = ensure_audio_bytes(res)
+            if raw:
+                return raw
+        except Exception:
+            pass
+    scale_hint = "G#" if "G#" in preset_name else ("D" if "D " in preset_name else "C#")
+    return synthesize_tanpura_drone(scale_hint, 18)
 
 
 def apply_studio_fx(samples: np.ndarray, sr: int, preset: str) -> np.ndarray:
@@ -329,15 +392,19 @@ def apply_studio_fx(samples: np.ndarray, sr: int, preset: str) -> np.ndarray:
 
 
 def clean_and_mix_audio(
-    vocal_bytes: bytes,
-    backing_bytes: bytes | None,
+    vocal_input,
+    backing_input,
     vocal_gain_db: float,
     backing_gain_db: float,
     denoise_on: bool,
     cleanup_strength: float,
     fx_preset: str = "Natural Clean (No FX)",
 ):
-    vocal_seg = AudioSegment.from_file(io.BytesIO(vocal_bytes)).set_channels(1).set_frame_rate(22050)
+    v_bytes = ensure_audio_bytes(vocal_input)
+    if not v_bytes:
+        raise ValueError("Vocal audio bytes empty hain.")
+
+    vocal_seg = AudioSegment.from_file(io.BytesIO(v_bytes)).set_channels(1).set_frame_rate(22050)
     samples = np.array(vocal_seg.get_array_of_samples(), dtype=np.float32) / 32768.0
 
     if denoise_on and HAS_SCIPY and len(samples) > 100:
@@ -354,8 +421,9 @@ def clean_and_mix_audio(
         cleaned_int16.tobytes(), frame_rate=22050, sample_width=2, channels=1
     ) + vocal_gain_db
 
-    if backing_bytes:
-        bg_seg = AudioSegment.from_file(io.BytesIO(backing_bytes)).set_channels(1).set_frame_rate(22050)
+    b_bytes = ensure_audio_bytes(backing_input)
+    if b_bytes:
+        bg_seg = AudioSegment.from_file(io.BytesIO(b_bytes)).set_channels(1).set_frame_rate(22050)
         bg_seg = bg_seg + backing_gain_db
         if len(bg_seg) < len(cleaned_vocal):
             repeats = (len(cleaned_vocal) // max(len(bg_seg), 1)) + 1
@@ -461,32 +529,8 @@ def make_pitch_chart(f0_vals: np.ndarray):
     return fig
 
 
-def synthesize_tanpura_drone(root_note: str, duration_sec: int = 12) -> bytes:
-    sr = 22050
-    t = np.linspace(0, duration_sec, sr * duration_sec, endpoint=False)
-    sa_hz = librosa.note_to_hz(f"{root_note}3")
-    pa_hz = sa_hz * 1.498
-    sa_high_hz = sa_hz * 2.0
-
-    cycle = (t % 2.0) / 2.0
-    env = np.exp(-2.2 * cycle) * 0.7 + 0.3
-
-    wave = (
-        0.42 * np.sin(2 * np.pi * sa_hz * t)
-        + 0.22 * np.sin(2 * np.pi * (sa_hz * 2) * t)
-        + 0.30 * np.sin(2 * np.pi * pa_hz * t) * env
-        + 0.18 * np.sin(2 * np.pi * sa_high_hz * t)
-    )
-    wave = wave / (np.max(np.abs(wave)) + 1e-6) * 0.65
-    pcm = (wave * 32767.0).astype(np.int16)
-    seg = AudioSegment(pcm.tobytes(), frame_rate=sr, sample_width=2, channels=1)
-    buf = io.BytesIO()
-    seg.export(buf, format="mp3", bitrate="160k")
-    return buf.getvalue()
-
-
 # ---------------------------------------------------------------------------
-# Bollywood & Vocal Knowledge Base (For Interactive Search Bar)
+# Bollywood & Vocal Knowledge Base
 # ---------------------------------------------------------------------------
 BOLLYWOOD_GUIDE_DB = [
     {
@@ -496,7 +540,7 @@ BOLLYWOOD_GUIDE_DB = [
         "raga": "Raag Darbari / Asavari Touch",
         "tempo": "72 - 84 BPM",
         "songs": "Tum Hi Ho | Kesariya | Agar Tum Saath Ho | Sun Raha Hai",
-        "drill": "1. Hum 'Mmm' on Sa for 15 sec (breath warm-up)\n2. Slow meend: Sa -> Re -> Ga(komal) -> Ma -> Pa\n3. Soft falsetto transition on upper Sa",
+        "drill": "1. Hum 'Mmm' on Sa for 15 sec (breath warm-up)<br>2. Slow meend: Sa -> Re -> Ga(komal) -> Ma -> Pa<br>3. Soft falsetto transition on upper Sa",
         "tip": "Mic se 6 inch door rahein aur words ke end ko abruptly mat kaateinâ€”soft fade-out dein.",
     },
     {
@@ -506,7 +550,7 @@ BOLLYWOOD_GUIDE_DB = [
         "raga": "Raag Bilawal (All Shuddha Swaras)",
         "tempo": "80 - 100 BPM (TeenTaal)",
         "songs": "Ek Pyar Ka Nagma | Lag Ja Gale | Tujhse Naraz Nahi",
-        "drill": "1. Kharaj Riyaz (Lower Pa-Dha-Ni-Sa) 10 mins morning\n2. Alankar: SaReGa, ReGaMa, GaMaPa...\n3. Metronome ke saath 1-2-3-4 clap karke akar ('Aaa') karein",
+        "drill": "1. Kharaj Riyaz (Lower Pa-Dha-Ni-Sa) 10 mins morning<br>2. Alankar: SaReGa, ReGaMa, GaMaPa...<br>3. Metronome ke saath 1-2-3-4 clap karke akar ('Aaa') karein",
         "tip": "Roz subah 15 minute bina zor lagaye mandra saptak (low notes) ka riyaz awaz mein depth laata hai.",
     },
     {
@@ -516,7 +560,7 @@ BOLLYWOOD_GUIDE_DB = [
         "raga": "Raag Yaman / Kalyan",
         "tempo": "90 - 115 BPM",
         "songs": "Kun Faya Kun | Channa Mereya | Nadaan Parindey | Bulleya",
-        "drill": "1. Lip trills (Brrr) from low Sa to upper Sa\n2. 'Nay-Nay-Nay' nasal resonance exercise\n3. Open vowel 'Aaa' on Pa-Dha-Ni-Sa' with belly support",
+        "drill": "1. Lip trills (Brrr) from low Sa to upper Sa<br>2. 'Nay-Nay-Nay' nasal resonance exercise<br>3. Open vowel 'Aaa' on Pa-Dha-Ni-Sa' with belly support",
         "tip": "Gale se zor mat lagayeinâ€”pet (diaphragm) se hawa support dein aur chin ko halka neeche rakhein.",
     },
     {
@@ -526,7 +570,7 @@ BOLLYWOOD_GUIDE_DB = [
         "raga": "Raag Bhairavi & Raag Yaman",
         "tempo": "85 - 110 BPM",
         "songs": "Mere Dholna | Ghar More Pardesiya | Albela Sajan | Hoshwalon Ko",
-        "drill": "1. Fast 3-note clusters: SaReSa, ReGaRe, GaMaGa\n2. Gamak practice on 'Aaa' in medium speed\n3. Komal swaras precision (Re, Ga, Dha, Ni)",
+        "drill": "1. Fast 3-note clusters: SaReSa, ReGaRe, GaMaGa<br>2. Gamak practice on 'Aaa' in medium speed<br>3. Komal swaras precision (Re, Ga, Dha, Ni)",
         "tip": "Murki ko pehle slow speed mein crystal clear gaayein, phir dheere-dheere speed double karein.",
     },
     {
@@ -536,7 +580,7 @@ BOLLYWOOD_GUIDE_DB = [
         "raga": "Om / Shadaj Sadhana",
         "tempo": "60 BPM Slow",
         "songs": "Abhi Mujh Mein Kahin | Kal Ho Naa Ho | Phir Le Aya Dil",
-        "drill": "1. 4 sec inhale -> 4 sec hold -> 12 sec 'Sss' hiss exhale\n2. Single note 'Sa' hold for 20 seconds without shaking\n3. Gentle pulse wave on sustained notes",
+        "drill": "1. 4 sec inhale -> 4 sec hold -> 12 sec 'Sss' hiss exhale<br>2. Single note 'Sa' hold for 20 seconds without shaking<br>3. Gentle pulse wave on sustained notes",
         "tip": "Gaate waqt kandhe (shoulders) upar mat uthayein; ribs ko expand karke saans bharein.",
     },
     {
@@ -546,7 +590,7 @@ BOLLYWOOD_GUIDE_DB = [
         "raga": "Raag Kafi / Khamaj",
         "tempo": "115 - 128 BPM",
         "songs": "Badtameez Dil | Ilahi | Subhanallah | Gallan Goodiyaan",
-        "drill": "1. Staccato 'Ta-Ka-Dhi-Mi' rhythm articulation\n2. Syncopated clap + sargam sync\n3. Crisp consonant diction at fast tempo",
+        "drill": "1. Staccato 'Ta-Ka-Dhi-Mi' rhythm articulation<br>2. Syncopated clap + sargam sync<br>3. Crisp consonant diction at fast tempo",
         "tip": "Upbeat gaano mein sur ke saath rhythm pocket (groove) sabse zaroori haiâ€”foot tap ke saath gaayein.",
     },
 ]
@@ -654,7 +698,7 @@ page = st.radio(
 st.markdown(
     """
     <div class="hero-card">
-        <span class="pill-badge">âœ¨ PRO AI VOCAL & RIYAZ SUITE â€¢ v2.0 ENHANCED</span>
+        <span class="pill-badge">âœ¨ PRO AI VOCAL & RIYAZ SUITE â€¢ v3.0</span>
         <div class="hero-title">ðŸŽ™ï¸ SurAI Studio</div>
         <p style="margin:0; font-size:1.02rem; opacity:0.9;">
             Apni awaz record karein, studio reverb & noise cleanup lagayein, live Sargam + Sur score dekhein aur Tanpura par riyaz karein.
@@ -726,18 +770,15 @@ if page == "ðŸŽ™ï¸ Vocal Studio":
         elif bg_mode == "Upload Track":
             bg_file = st.file_uploader("Karaoke / Beat file upload karein", type=list(ALLOWED_EXTS), key="bg_up")
             if bg_file and bg_file.size <= MAX_FILE_BYTES:
-                backing_bytes = bg_file.read()
+                backing_bytes = bg_file.getvalue()
                 st.audio(backing_bytes)
         elif bg_mode == "Bollywood / Riyaz Guidance Preset":
             preset_name = st.selectbox(
                 "Preset Track Chunein",
                 ["Romantic Soft Pad (G# Minor)", "Tanpura & Tabla Riyaz (C# Scale)", "Sufi Acoustic Groove (D Major)"],
             )
-            try:
-                backing_bytes = generate_zero_copyright_track(preset_name)
-                st.audio(backing_bytes, format="audio/mp3")
-            except Exception:
-                st.info("Preset track readyâ€”apni vocal recording ke saath auto-sync hoga.")
+            backing_bytes = get_safe_preset_track(preset_name)
+            st.audio(backing_bytes, format="audio/mp3")
 
     with col_right:
         st.markdown(
@@ -754,11 +795,11 @@ if page == "ðŸŽ™ï¸ Vocal Studio":
         if vocal_mode == "Live Mic Record":
             rec_audio = st.audio_input("Mic button dabakar apni awaz record karein")
             if rec_audio:
-                vocal_bytes = rec_audio.read()
+                vocal_bytes = rec_audio.getvalue()
         else:
             up_vocal = st.file_uploader("Apni vocal recording upload karein", type=list(ALLOWED_EXTS), key="voc_up")
             if up_vocal and up_vocal.size <= MAX_FILE_BYTES:
-                vocal_bytes = up_vocal.read()
+                vocal_bytes = up_vocal.getvalue()
                 st.audio(vocal_bytes)
 
     st.markdown(
@@ -890,7 +931,6 @@ elif page == "ðŸŽ¼ Bollywood & Vocal Guide":
             cols = st.columns(2, gap="large")
             for col_i, item in enumerate(results[idx : idx + 2]):
                 with cols[col_i]:
-                    drill_html = item["drill"].replace("\n", "<br>")
                     st.markdown(
                         f"""
                         <div class="guide-card">
@@ -899,7 +939,7 @@ elif page == "ðŸŽ¼ Bollywood & Vocal Guide":
                             <p style="color:#c4b5fd; font-weight:600; margin-bottom:4px;">Raga / Feel: {item['raga']}</p>
                             <p style="color:#38bdf8; font-size:0.85rem; margin-bottom:10px;">ðŸŽ¬ Practice Songs: {item['songs']}</p>
                             <div style="background:rgba(30,27,75,0.62); padding:12px; border-radius:12px; margin-bottom:10px; font-size:0.92rem;">
-                                <b>Daily Riyaz Drills:</b><br>{drill_html}
+                                <b>Daily Riyaz Drills:</b><br>{item['drill']}
                             </div>
                             <p style="margin:0; font-size:0.9rem; color:#f9a8d4;">ðŸ’¡ <b>Pro Tip:</b> {item['tip']}</p>
                         </div>
