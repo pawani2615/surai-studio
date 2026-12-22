@@ -329,7 +329,6 @@ def generate_musical_backing_wav(preset_name: str, duration_sec: float = 18.0, s
     mix = np.zeros_like(t, dtype=np.float32)
 
     if "Romantic" in preset_name:
-        # Warm Electric Piano Chord Progression: G#m -> E -> B -> F# (2 sec per chord)
         chords = [
             [207.65, 246.94, 311.13, 415.30],  # G#m
             [164.81, 207.65, 246.94, 329.63],  # E
@@ -351,14 +350,13 @@ def generate_musical_backing_wav(preset_name: str, duration_sec: float = 18.0, s
                 start_t += chord_len * len(chords)
 
     elif "Sufi" in preset_name:
-        # Acoustic Guitar Arpeggio + Soft Kick/Clap Rhythm in D Major
         progression = [
             [146.83, 220.00, 293.66, 369.99],  # D
             [110.00, 164.81, 220.00, 277.18],  # A
             [123.47, 185.00, 246.94, 293.66],  # Bm
             [196.00, 246.94, 293.66, 392.00],  # G
         ]
-        step = 0.25  # 16th-style plucked arpeggio
+        step = 0.25
         total_steps = int(duration_sec / step)
         for s in range(total_steps):
             t0 = s * step
@@ -374,25 +372,20 @@ def generate_musical_backing_wav(preset_name: str, duration_sec: float = 18.0, s
             )
             mix[mask] += 0.22 * pluck * pluck_env
 
-            # Soft Percussion Beat on every 2nd step
             if s % 2 == 0:
                 beat_mask = (t >= t0) & (t < min(t0 + 0.14, duration_sec))
                 bt = t[beat_mask] - t0
                 if s % 4 == 0:
-                    # Warm Kick thump
                     freq_sweep = 110 * np.exp(-22 * bt) + 45
                     mix[beat_mask] += 0.24 * np.sin(2 * np.pi * freq_sweep * bt) * np.exp(-18 * bt)
                 else:
-                    # Soft Rim/Tabla tap
                     rng = np.random.default_rng(s)
                     tap = rng.normal(0, 1, len(bt)) * np.exp(-35 * bt)
                     mix[beat_mask] += 0.08 * tap
 
     else:
-        # Tabla & Tanpura Riyaz Groove (C# / D Scale with Rhythmic Tabla Bols)
         sa = 138.59  # C#3
         pa = sa * 1.5
-        # Soft plucked Tanpura cycle (1 note per second)
         tanpura_notes = [pa, sa * 2, sa * 2, sa]
         for s in range(int(duration_sec)):
             t0 = float(s)
@@ -403,19 +396,16 @@ def generate_musical_backing_wav(preset_name: str, duration_sec: float = 18.0, s
             jawari = 0.6 * np.sin(2 * np.pi * f * lt) + 0.3 * np.sin(2 * np.pi * f * 2 * lt) + 0.15 * np.sin(2 * np.pi * f * 3 * lt)
             mix[mask] += 0.14 * jawari * env
 
-        # Tabla Dha-Dhin-Dhin-Dha Beat every 0.5 sec (120 BPM)
         for b in range(int(duration_sec / 0.5)):
             t0 = b * 0.5
             mask = (t >= t0) & (t < min(t0 + 0.25, duration_sec))
             bt = t[mask] - t0
             if b % 4 in (0, 1, 2):
-                # Resonant Bayan (Dha / Dhin)
                 pitch_drop = 145 * np.exp(-12 * bt) + 72
                 bayan = np.sin(2 * np.pi * pitch_drop * bt) * np.exp(-10 * bt)
                 dayan = 0.4 * np.sin(2 * np.pi * (sa * 2) * bt) * np.exp(-16 * bt)
                 mix[mask] += 0.24 * (bayan + dayan)
             else:
-                # Crisp Na / Ta stroke
                 dayan = np.sin(2 * np.pi * (sa * 2) * bt) * np.exp(-22 * bt)
                 mix[mask] += 0.16 * dayan
 
@@ -594,9 +584,7 @@ BOLLYWOOD_GUIDE_DB = [
         "scale": "G# Minor / A Minor",
         "raga": "Raag Darbari / Asavari Touch",
         "songs": "Tum Hi Ho, Kesariya, Agar Tum Saath Ho, Sun Raha Hai",
-        "drill": "1. Hum 'Mmm' on Sa for 15 sec (breath warm-up)
-2. Slow meend: Sa -> Re -> Ga(komal) -> Ma -> Pa
-3. Soft falsetto transition on upper Sa",
+        "drill": "1. Hum 'Mmm' on Sa for 15 sec (breath warm-up)\n2. Slow meend: Sa -> Re -> Ga(komal) -> Ma -> Pa\n3. Soft falsetto transition on upper Sa",
         "tip": "Mic se 6 inch door rahein aur words ke end ko abruptly mat kaateinâ€”soft fade-out dein.",
     },
     {
@@ -605,9 +593,7 @@ BOLLYWOOD_GUIDE_DB = [
         "scale": "C# / D Natural (Tanpura)",
         "raga": "Raag Bilawal (All Shuddha Swaras)",
         "songs": "Lag Ja Gale, Ek Pyar Ka Nagma Hai, Kal Ho Naa Ho",
-        "drill": "1. Kharaj Riyaz (Lower Pa-Dha-Ni-Sa) 10 mins morning
-2. Alankar: SaReGa, ReGaMa, GaMaPa...
-3. Metronome ke saath 1-2-3-4 clap karke akar ('Aaa') karein",
+        "drill": "1. Kharaj Riyaz (Lower Pa-Dha-Ni-Sa) 10 mins morning\n2. Alankar: SaReGa, ReGaMa, GaMaPa...\n3. Metronome ke saath 1-2-3-4 clap karke akar ('Aaa') karein",
         "tip": "Roz subah 15 minute bina zor lagaye mandra saptak (low notes) ka riyaz awaz mein depth laata hai.",
     },
     {
@@ -616,9 +602,7 @@ BOLLYWOOD_GUIDE_DB = [
         "scale": "D Major / E Minor",
         "raga": "Raag Yaman / Kalyan",
         "songs": "Kun Faya Kun, Channa Mereya, Nadaan Parindey, Bulleya",
-        "drill": "1. Lip trills (Brrr) from low Sa to upper Sa
-2. 'Nay-Nay-Nay' nasal resonance exercise
-3. Open vowel 'Aaa' on Pa-Dha-Ni-Sa' with belly support",
+        "drill": "1. Lip trills (Brrr) from low Sa to upper Sa\n2. 'Nay-Nay-Nay' nasal resonance exercise\n3. Open vowel 'Aaa' on Pa-Dha-Ni-Sa' with belly support",
         "tip": "Gale se zor mat lagayeinâ€”pet (diaphragm) se hawa support dein aur chin ko halka neeche rakhein.",
     },
     {
@@ -627,9 +611,7 @@ BOLLYWOOD_GUIDE_DB = [
         "scale": "C / D# Scale",
         "raga": "Raag Bhairavi & Raag Yaman",
         "songs": "Mere Dholna, Albela Sajan, Hoshwalon Ko Khabar Kya",
-        "drill": "1. Fast 3-note clusters: SaReSa, ReGaRe, GaMaGa
-2. Gamak practice on 'Aaa' in medium speed
-3. Komal swaras precision (Re, Ga, Dha, Ni)",
+        "drill": "1. Fast 3-note clusters: SaReSa, ReGaRe, GaMaGa\n2. Gamak practice on 'Aaa' in medium speed\n3. Komal swaras precision (Re, Ga, Dha, Ni)",
         "tip": "Murki ko pehle slow speed mein crystal clear gaayein, phir dheere-dheere speed double karein.",
     },
 ]
@@ -957,8 +939,7 @@ elif page == "Bollywood & Vocal Guide":
             cols = st.columns(2, gap="large")
             for col_i, item in enumerate(results[idx : idx + 2]):
                 with cols[col_i]:
-                    drill_html = item["drill"].replace("
-", "<br>")
+                    drill_html = item["drill"].replace("\n", "<br>")
                     st.markdown(
                         f"""
                         <div class="guide-card">
